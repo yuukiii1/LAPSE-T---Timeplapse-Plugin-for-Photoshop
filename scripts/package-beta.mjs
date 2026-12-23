@@ -34,11 +34,9 @@ function zipDir(srcDir, outZip) {
 
 const uxpZip = path.join(RELEASE_DIR, `LAPSEIT-v${VERSION}-UXP.zip`);
 const cepZip = path.join(RELEASE_DIR, `LAPSEIT-v${VERSION}-CEP.zip`);
-const previewZip = path.join(RELEASE_DIR, `LAPSEIT-v${VERSION}-Preview.zip`);
 
 zipDir(path.join(ROOT, 'dist', 'uxp'), uxpZip);
 zipDir(cepStage, cepZip);
-zipDir(path.join(ROOT, 'dist', 'preview'), previewZip);
 
 fs.rmSync(cepStage, { recursive: true, force: true });
 
@@ -47,7 +45,7 @@ function sha256(filePath) {
 }
 
 console.log(`\nLAPSE!T v${VERSION} beta packages ready in release/:`);
-for (const file of [uxpZip, cepZip, previewZip]) {
+for (const file of [uxpZip, cepZip]) {
   const stat = fs.statSync(file);
   const kb = (stat.size / 1024).toFixed(1);
   console.log(`  - ${path.basename(file)}  (${kb} KB)  sha256:${sha256(file)}...`);

@@ -7,7 +7,6 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "verify": "node scripts/verify-encoders.mjs",
-    "dev": "node scripts/serve.mjs",
     "check": "node scripts/build.mjs && node scripts/verify-encoders.mjs",
     "beta": "node scripts/build.mjs && node scripts/verify-encoders.mjs && node scripts/package-beta.mjs",
     "zxp": "node scripts/build.mjs && node scripts/verify-encoders.mjs && node scripts/build-zxp.mjs"

@@ -108,8 +108,9 @@ for (const target of [
   'dist/cep/CSXS/manifest.xml',
   'dist/cep/jsx/host.jsx',
   'dist/cep/index.html',
-  'dist/preview/index.html'
+  'dist/uxp/fonts/Merchant_Copy.ttf',
+  'dist/cep/fonts/Merchant_Copy.ttf'
 ]) {
   assert.ok(fs.existsSync(path.join(ROOT, target)), `Missing build artifact: ${target}`);
 }
-console.log('[PASS] All UXP, CEP, and Preview dist artifacts verified');
+console.log('[PASS] All UXP and CEP dist artifacts verified');

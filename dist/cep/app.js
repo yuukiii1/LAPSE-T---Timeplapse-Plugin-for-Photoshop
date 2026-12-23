@@ -38,9 +38,6 @@
     iconPause: $('iconPause'),
     btnCapture: $('btnCapture'),
     btnClear: $('btnClear'),
-    simBar: $('simBar'),
-    btnSimEdit: $('btnSimEdit'),
-    btnSimBurst: $('btnSimBurst'),
     statFrames: $('statFrames'),
     statDuration: $('statDuration'),
     statSize: $('statSize'),
@@ -927,7 +924,7 @@
     var preferred = [];
     if (runtimeName === 'UXP') preferred = ['.ccx', 'uxp'];
     else if (runtimeName === 'CEP') preferred = ['.zxp', 'cep'];
-    else preferred = ['preview'];
+    else preferred = ['uxp', 'cep'];
 
     for (var p = 0; p < preferred.length; p++) {
       var token = preferred[p];
@@ -1160,30 +1157,6 @@
 
   els.btnExport.addEventListener('click', runExport);
 
-  // Simulator buttons (Preview mode only)
-  els.btnSimEdit.addEventListener('click', function () {
-    if (adapter && typeof adapter.simulateEdit === 'function') {
-      if (store.status !== 'recording') {
-        recorder.start().then(function () {
-          adapter.simulateEdit();
-        });
-      } else {
-        adapter.simulateEdit();
-      }
-    }
-  });
-
-  els.btnSimBurst.addEventListener('click', async function () {
-    if (!adapter || typeof adapter.simulateEdit !== 'function') return;
-    if (store.status !== 'recording') await recorder.start();
-    var count = 0;
-    var burstTimer = setInterval(function () {
-      adapter.simulateEdit();
-      count++;
-      if (count >= 8) clearInterval(burstTimer);
-    }, 180);
-  });
-
   // Boot
   async function init() {
     loadSavedPrefs();
@@ -1202,9 +1175,6 @@
 
     if (adapter.runtimeName === 'CEP') {
       els.ffmpegPathField.classList.remove('hidden');
-    }
-    if (adapter.runtimeName === 'Preview') {
-      els.simBar.classList.remove('hidden');
     }
 
     var doc = await adapter.getActiveDocument();

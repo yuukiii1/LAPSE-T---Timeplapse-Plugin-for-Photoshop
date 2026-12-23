@@ -603,27 +603,6 @@ html, body {
   height: 15px;
 }
 
-/* Simulator Action Bar */
-.sim-bar {
-  display: flex;
-  gap: 6px;
-}
-
-.btn-sim {
-  flex: 1;
-  height: 29px;
-  font-size: 9.5px;
-  background: var(--paper-alt);
-  border-style: dashed;
-}
-
-.btn-sim-ghost {
-  height: 29px;
-  padding: 0 12px;
-  font-size: 9.5px;
-  background: var(--paper-alt);
-}
-
 /* Stats Strip — Ledger Row */
 .stats-strip {
   display: flex;

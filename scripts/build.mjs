@@ -152,11 +152,6 @@ fs.copyFileSync(
   path.join(cepOut, '.debug')
 );
 
-// 3. Build Standalone Browser Preview
-const previewOut = path.join(DIST, 'preview');
-buildShared(previewOut);
-
-console.log('ChronoLayer build complete:');
+console.log('LAPSE!T build complete:');
 console.log('  - UXP (PS 2021+):       ', uxpOut);
 console.log('  - CEP (CC 2014-2024+):  ', cepOut);
-console.log('  - Browser Preview:      ', previewOut);
