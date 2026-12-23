@@ -152,6 +152,10 @@ fs.copyFileSync(
   path.join(ROOT, 'platforms', 'cep', '.debug'),
   path.join(cepOut, '.debug')
 );
+const cepFfmpegSrc = path.join(ROOT, 'platforms', 'cep', 'ffmpeg');
+if (fs.existsSync(cepFfmpegSrc)) {
+  copyDir(cepFfmpegSrc, path.join(cepOut, 'ffmpeg'));
+}
 
 // Mirror unpacked test builds into test/ (no zipping)
 fs.rmSync(TEST_DIR, { recursive: true, force: true });

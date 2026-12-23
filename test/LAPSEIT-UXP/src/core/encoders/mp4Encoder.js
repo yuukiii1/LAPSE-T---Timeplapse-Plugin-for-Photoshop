@@ -73,50 +73,54 @@
 
     encoder.configure(chosenConfig);
 
-    // Repeat last frame for holdLastSec, then append optional end plate
     var extraHoldFrames = Math.round(holdLastSec * fps);
     var contentTotal = frames.length + extraHoldFrames;
     var endPlateFrames = options.endPlateEnabled ? Math.max(1, Math.round((options.endPlateDurationSec || 2) * fps)) : 0;
     var totalFrames = contentTotal + endPlateFrames;
+    var frameOffset = 0;
 
+    var lastSrcIdxW = -1;
     for (var i = 0; i < contentTotal; i++) {
       var srcIdx = Math.min(i, frames.length - 1);
-      var img =
-        srcIdx === 0
-          ? firstImg
-          : await CL.frameUtils.loadImage(frames[srcIdx].dataUrl);
-      CL.frameUtils.drawFrameToCanvas(img, canvas, ctx, dim.width, dim.height, '#111215');
-      if (options.watermarkEnabled) {
-        CL.frameUtils.drawWatermark(ctx, dim.width, dim.height, {
-          text: options.watermarkText,
-          artistName: options.artistName,
-          projectName: options.projectName,
-          position: options.watermarkPosition,
-          opacity: options.watermarkOpacity,
-          sizePct: options.watermarkSizePct,
-          color: options.watermarkColor,
-          rotation: options.watermarkRotation
-        });
-      }
-      if (options.showStepLabel) {
-        CL.frameUtils.drawStepLabel(ctx, dim.width, dim.height, srcIdx + 1, frames[srcIdx].actionName);
+      if (srcIdx !== lastSrcIdxW) {
+        var img =
+          srcIdx === 0
+            ? firstImg
+            : await CL.frameUtils.loadImage(frames[srcIdx].dataUrl);
+        CL.frameUtils.drawFrameToCanvas(img, canvas, ctx, dim.width, dim.height, '#111215');
+        if (options.watermarkEnabled) {
+          CL.frameUtils.drawWatermark(ctx, dim.width, dim.height, {
+            text: options.watermarkText,
+            artistName: options.artistName,
+            projectName: options.projectName,
+            position: options.watermarkPosition,
+            opacity: options.watermarkOpacity,
+            sizePct: options.watermarkSizePct,
+            color: options.watermarkColor,
+            rotation: options.watermarkRotation
+          });
+        }
+        if (options.showStepLabel) {
+          CL.frameUtils.drawStepLabel(ctx, dim.width, dim.height, srcIdx + 1, frames[srcIdx].actionName);
+        }
+        lastSrcIdxW = srcIdx;
       }
 
       var vf = new VideoFrame(canvas, {
-        timestamp: i * frameDurationUs,
+        timestamp: (frameOffset + i) * frameDurationUs,
         duration: frameDurationUs
       });
       var keyFrame = i === 0 || i % Math.max(1, fps * 2) === 0;
       encoder.encode(vf, { keyFrame: keyFrame });
       vf.close();
 
-      onProgress(((i + 1) / totalFrames) * 0.9, 'Encoding H.264 frame ' + (i + 1) + '/' + totalFrames);
+      onProgress(((frameOffset + i + 1) / totalFrames) * 0.9, 'Encoding H.264 frame ' + (i + 1) + '/' + contentTotal);
     }
 
     if (endPlateFrames > 0) {
       var epStyle = options.endPlateStyle || 'procreate';
       for (var ep = 0; ep < endPlateFrames; ep++) {
-        var idx = contentTotal + ep;
+        var idx = frameOffset + contentTotal + ep;
         var prog = endPlateFrames > 1 ? ep / (endPlateFrames - 1) : 1;
         CL.frameUtils.drawEndPlate(canvas, ctx, dim.width, dim.height, options.projectName, options.artistName, prog, epStyle);
         var evf = new VideoFrame(canvas, {

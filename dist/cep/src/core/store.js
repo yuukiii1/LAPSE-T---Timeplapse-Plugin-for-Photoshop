@@ -25,12 +25,13 @@
     this.currentFrameIndex = -1;
     this.skippedDuplicates = 0;
     this.settings = {
-      captureMaxDim: 1280,
-      captureQuality: 82,
+      captureMaxDim: 960,
+      captureQuality: 70,
       ignoreDuplicates: true,
       captureOnUndo: false,
       showStepLabel: false,
       defaultFps: 12,
+      targetDurationSec: 0, // 0 = use FPS; 15 / 30 / 60 = fit timelapse to exact target length
       holdLastFrameSec: 1.5,
       exportFormat: 'mp4', // 'mp4' | 'gif'
       exportResolution: 1280,
@@ -187,10 +188,14 @@
   };
 
   SessionStore.prototype.getEstimatedDurationSec = function (fps) {
-    var rate = fps || this.settings.defaultFps || 12;
     if (this.frames.length === 0) return 0;
-    var base = this.frames.length / rate;
     var endPlate = this.settings.endPlateEnabled ? (this.settings.endPlateDurationSec || 0) : 0;
+    var target = this.settings.targetDurationSec || 0;
+    if (target > 0) {
+      return target + endPlate;
+    }
+    var rate = fps || this.settings.defaultFps || 12;
+    var base = this.frames.length / rate;
     return base + (this.settings.holdLastFrameSec || 0) + endPlate;
   };
 

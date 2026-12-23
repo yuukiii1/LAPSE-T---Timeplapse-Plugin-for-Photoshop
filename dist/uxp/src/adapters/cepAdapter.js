@@ -69,7 +69,12 @@
   CEPAdapter.prototype.subscribeToEdits = function (callback) {
     var self = this;
     var active = true;
-    // Lightweight history-state watcher — NEVER captures when document is idle or panel hidden
+    var idleTimer = null;
+    var pendingEvt = null;
+    // Wait until the artist pauses drawing for ~2.2s before running saveAs,
+    // so the Photoshop busy cursor NEVER interrupts active brush strokes!
+    var IDLE_CAPTURE_DELAY_MS = 2200;
+
     var timer = setInterval(async function () {
       if (!active || (typeof document !== 'undefined' && document.hidden)) return;
       var info = await self.getActiveDocument();
@@ -86,17 +91,27 @@
           self._lastHistoryCount >= 0 && info.activeStateIndex < self._lastHistoryCount - 1;
         self._lastStateKey = key;
         self._lastHistoryCount = info.historyCount;
-        callback({
+        pendingEvt = {
           eventName: 'historyStateChanged',
           actionName: info.activeStateName || 'Edit',
-          isUndo: isUndo
-        });
+          isUndo: isUndo,
+          docInfo: info
+        };
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(function () {
+          if (!active || !pendingEvt) return;
+          var evtToSend = pendingEvt;
+          pendingEvt = null;
+          callback(evtToSend);
+        }, IDLE_CAPTURE_DELAY_MS);
       }
-    }, 650);
+    }, 1200);
 
     return function unsubscribe() {
       active = false;
       clearInterval(timer);
+      clearTimeout(idleTimer);
+      pendingEvt = null;
     };
   };
 
@@ -129,20 +144,23 @@
       var buf = this._nodeFs.readFileSync(parsed.path);
       var rawUrl = 'data:image/jpeg;base64,' + buf.toString('base64');
 
-      // Downscale silently offscreen so Photoshop never has to duplicate/resize/flash
+      // Downscale silently on a single reused offscreen canvas (zero GC churn)
       try {
         var img = await CL.frameUtils.loadImage(rawUrl);
         var dim = CL.frameUtils.fitDimensions(img.width, img.height, maxDim);
         if (img.width > maxDim || img.height > maxDim) {
-          var canvas = document.createElement('canvas');
-          canvas.width = dim.width;
-          canvas.height = dim.height;
-          var ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, dim.width, dim.height);
-          dataUrl = canvas.toDataURL('image/jpeg', Math.max(0.45, Math.min(0.95, quality / 100)));
+          if (!this._resizeCanvas) {
+            this._resizeCanvas = document.createElement('canvas');
+            this._resizeCtx = this._resizeCanvas.getContext('2d');
+          }
+          if (this._resizeCanvas.width !== dim.width || this._resizeCanvas.height !== dim.height) {
+            this._resizeCanvas.width = dim.width;
+            this._resizeCanvas.height = dim.height;
+          }
+          this._resizeCtx.drawImage(img, 0, 0, dim.width, dim.height);
+          dataUrl = this._resizeCanvas.toDataURL('image/jpeg', Math.max(0.45, Math.min(0.95, quality / 100)));
           finalW = dim.width;
           finalH = dim.height;
-          // Persist resized JPEG back to temp path so FFmpeg uses the compact file too
           this._nodeFs.writeFileSync(parsed.path, Buffer.from(CL.frameUtils.dataUrlToUint8(dataUrl)));
         } else {
           dataUrl = rawUrl;
@@ -168,6 +186,25 @@
     if (!this._nodeCp) return { available: false, path: '' };
     var candidates = [];
     if (customPath) candidates.push(customPath);
+
+    // 1. Check bundled FFmpeg inside the plugin's own ffmpeg/ folder first (CEP only)
+    if (this._nodePath) {
+      try {
+        var binName = (this._nodeOs && this._nodeOs.platform && this._nodeOs.platform() === 'win32') ? 'ffmpeg.exe' : 'ffmpeg';
+        var extRoot = '';
+        if (root.__adobe_cep__ && typeof root.__adobe_cep__.getSystemPath === 'function') {
+          extRoot = root.__adobe_cep__.getSystemPath('extension');
+          if (extRoot && extRoot.indexOf('file:///') === 0) {
+            extRoot = decodeURIComponent(extRoot.replace(/^file:\/\/\//, ''));
+          }
+        }
+        if (extRoot) {
+          candidates.push(this._nodePath.join(extRoot, 'ffmpeg', binName));
+        }
+      } catch (_eb) {}
+    }
+
+    // 2. Fallback to system PATH and common install locations
     candidates.push('ffmpeg', '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', 'C:\\ffmpeg\\bin\\ffmpeg.exe');
 
     for (var i = 0; i < candidates.length; i++) {
@@ -180,6 +217,41 @@
       } catch (_e) {}
     }
     return { available: false, path: '' };
+  };
+
+  CEPAdapter.prototype.installFFmpeg = async function () {
+    if (!this._nodeCp) return { ok: false, error: 'Node.js unavailable' };
+    var platform = this._nodeOs && this._nodeOs.platform ? this._nodeOs.platform() : 'win32';
+    try {
+      if (platform === 'win32') {
+        var hasWinget = this._nodeCp.spawnSync('winget', ['--version'], { timeout: 3000 });
+        if (hasWinget && hasWinget.status === 0) {
+          this._nodeCp.spawn(
+            'powershell.exe',
+            [
+              '-NoExit',
+              '-Command',
+              'Write-Host "Installing FFmpeg for LAPSE!T..."; winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements'
+            ],
+            { detached: true, stdio: 'ignore' }
+          ).unref();
+          return { ok: true, method: 'winget' };
+        }
+        return { ok: false, url: 'https://www.gyan.dev/ffmpeg/builds/' };
+      } else if (platform === 'darwin') {
+        var hasBrew = this._nodeCp.spawnSync('brew', ['--version'], { timeout: 3000 });
+        if (hasBrew && hasBrew.status === 0) {
+          this._nodeCp.spawn(
+            'osascript',
+            ['-e', 'tell application "Terminal" to do script "brew install ffmpeg"'],
+            { detached: true, stdio: 'ignore' }
+          ).unref();
+          return { ok: true, method: 'brew' };
+        }
+        return { ok: false, url: 'https://ffmpeg.org/download.html' };
+      }
+    } catch (_e) {}
+    return { ok: false, url: 'https://ffmpeg.org/download.html' };
   };
 
   CEPAdapter.prototype.encodeWithFFmpeg = async function (frames, options, ffmpegPath) {
@@ -235,6 +307,27 @@
         fp = this._nodePath.join(jobDir, 'f_' + String(i).padStart(5, '0') + '.jpg');
         var raw = CL.frameUtils.dataUrlToUint8(frames[i].dataUrl);
         this._nodeFs.writeFileSync(fp, raw);
+      }
+
+      // Fast 4-byte JPEG integrity check (SOI 0xFFD8 + EOI 0xFFD9) without loading whole file into RAM
+      var fd = null;
+      try {
+        var st = this._nodeFs.statSync(fp);
+        if (!st || st.size < 4) continue;
+        fd = this._nodeFs.openSync(fp, 'r');
+        var hdr = Buffer.alloc(2);
+        var ftr = Buffer.alloc(2);
+        this._nodeFs.readSync(fd, hdr, 0, 2, 0);
+        this._nodeFs.readSync(fd, ftr, 0, 2, st.size - 2);
+        if (hdr[0] !== 0xff || hdr[1] !== 0xd8 || ftr[0] !== 0xff || ftr[1] !== 0xd9) {
+          continue;
+        }
+      } catch (_ec) {
+        continue;
+      } finally {
+        if (fd !== null) {
+          try { this._nodeFs.closeSync(fd); } catch (_ecl) {}
+        }
       }
       var safePath = fp.replace(/\\/g, '/').replace(/'/g, "'\\''");
       lines.push("file '" + safePath + "'");

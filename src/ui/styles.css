@@ -695,13 +695,17 @@ html, body {
   overflow: hidden;
 }
 
+.stats-strip.stats-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .stat {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   min-width: 0;
-  padding: 6px 5px;
+  padding: 10px 6px;
   border-right: 1px dashed var(--rule-dark);
   border-bottom: 1px dashed var(--rule-dark);
   margin: 0 -1px -1px 0;
@@ -733,6 +737,52 @@ html, body {
   display: none;
 }
 
+.health-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  background: var(--paper-alt);
+  border: 1px dashed var(--rule-dark);
+}
+
+.health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.health-title {
+  font-family: var(--font-wide);
+  font-size: 8.5px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.health-badge {
+  font-family: var(--font-wide);
+  font-size: 8px;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper-light);
+}
+
+.health-badge.warn {
+  border-color: var(--stamp);
+  color: var(--stamp);
+  background: var(--stamp-soft);
+}
+
+.health-note {
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
 @media (max-width: 310px) {
   .stats-strip {
     grid-template-columns: repeat(2, 1fr);
@@ -748,15 +798,24 @@ html, body {
   flex-direction: column;
 }
 
-.tabs {
+.tabs-grid {
   display: flex;
+  flex-direction: column;
   border-bottom: 1.5px solid var(--ink);
   background: var(--paper-deep);
 }
 
+.tabs-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tabs-row:first-child {
+  border-bottom: 1px solid var(--rule-dark);
+}
+
 .tab {
-  flex: 1;
-  height: 30px;
+  height: 29px;
   border: none;
   border-right: 1px solid var(--rule-dark);
   background: transparent;
@@ -766,7 +825,7 @@ html, body {
   text-transform: uppercase;
   letter-spacing: 0.03em;
   cursor: pointer;
-  padding: 0 2px;
+  padding: 0 4px;
   white-space: nowrap;
 }
 
@@ -788,11 +847,11 @@ html, body {
 .tab.active::after {
   content: '';
   position: absolute;
-  bottom: -1.5px;
+  bottom: -1px;
   left: 0;
   right: 0;
   height: 2px;
-  background: var(--paper-light);
+  background: var(--stamp);
 }
 
 .tab-panel {

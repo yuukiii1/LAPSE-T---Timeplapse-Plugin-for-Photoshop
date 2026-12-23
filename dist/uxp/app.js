@@ -42,6 +42,9 @@
     statDuration: $('statDuration'),
     statSize: $('statSize'),
     statSkipped: $('statSkipped'),
+    cacheHealthLabel: $('cacheHealthLabel'),
+    cacheHealthFill: $('cacheHealthFill'),
+    cacheHealthNote: $('cacheHealthNote'),
     projectNameInput: $('projectNameInput'),
     btnSyncProject: $('btnSyncProject'),
     artistNameInput: $('artistNameInput'),
@@ -74,6 +77,7 @@
     holdRange: $('holdRange'),
     holdVal: $('holdVal'),
     resSelect: $('resSelect'),
+    targetDurSelect: $('targetDurSelect'),
     backendSelect: $('backendSelect'),
     mp4BackendField: $('mp4BackendField'),
     gifOptionsField: $('gifOptionsField'),
@@ -85,8 +89,9 @@
     btnExportLabel: $('btnExportLabel'),
     capResSelect: $('capResSelect'),
     sortModeSelect: $('sortModeSelect'),
-    chkDarkMode: $('chkDarkMode'),
+    themeModeSelect: $('themeModeSelect'),
     chkOrgProject: $('chkOrgProject'),
+    btnResetWatcher: $('btnResetWatcher'),
     btnResetSettings: $('btnResetSettings'),
     capQualRange: $('capQualRange'),
     capQualVal: $('capQualVal'),
@@ -96,6 +101,11 @@
     chkLoop: $('chkLoop'),
     ffmpegPathField: $('ffmpegPathField'),
     ffmpegPath: $('ffmpegPath'),
+    btnInstallFFmpeg: $('btnInstallFFmpeg'),
+    btnRecheckFFmpeg: $('btnRecheckFFmpeg'),
+    ffmpegModal: $('ffmpegModal'),
+    ffmpegModalDesc: $('ffmpegModalDesc'),
+    btnCloseFFmpegModal: $('btnCloseFFmpegModal'),
     aboutVersion: $('aboutVersion'),
     aboutAuthor: $('aboutAuthor'),
     aboutPsVersion: $('aboutPsVersion'),
@@ -119,6 +129,8 @@
   var elapsedTimerId = null;
   var elapsedMs = 0;
   var elapsedStartedAt = 0;
+  var lastEditAt = 0;
+  var IDLE_TIMEOUT_MS = 2 * 60 * 1000; // Pause active timer after 2 min of inactivity
   var persistTimer = null;
   var isRestoring = false;
 
@@ -150,7 +162,7 @@
       } else {
         CL.sessionPersist.save(serializeSession());
       }
-    }, 180);
+    }, 1200);
   }
 
   function flushPersistNow() {
@@ -218,9 +230,17 @@
   function startElapsedTimer() {
     if (elapsedStartedAt) return;
     elapsedStartedAt = Date.now();
+    lastEditAt = Date.now();
     els.elapsedTimer.classList.add('running');
     renderElapsedTimer();
-    elapsedTimerId = setInterval(renderElapsedTimer, 1000);
+    elapsedTimerId = setInterval(function () {
+      // Idle-aware timer (inspired by F_Record): pause counting if user stopped editing > 2 min
+      if (lastEditAt && Date.now() - lastEditAt > IDLE_TIMEOUT_MS) {
+        pauseElapsedTimer();
+        return;
+      }
+      renderElapsedTimer();
+    }, 1000);
   }
 
   function pauseElapsedTimer() {
@@ -344,6 +364,34 @@
     return false;
   }
 
+  function detectHostDarkMode() {
+    try {
+      // CEP: read Photoshop's panelBackgroundColor luminance
+      if (root.__adobe_cep__ && typeof root.__adobe_cep__.getHostEnvironment === 'function') {
+        var env = JSON.parse(root.__adobe_cep__.getHostEnvironment());
+        var bg = env && env.appSkinInfo && env.appSkinInfo.panelBackgroundColor && env.appSkinInfo.panelBackgroundColor.color;
+        if (bg) {
+          var lum = 0.299 * bg.red + 0.587 * bg.green + 0.114 * bg.blue;
+          return lum < 128;
+        }
+      }
+      // UXP / modern webview fallback
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return true;
+      }
+    } catch (_e) {}
+    return false;
+  }
+
+  function applyTheme(mode) {
+    var effective = mode === 'auto' ? (detectHostDarkMode() ? 'dark' : 'light') : mode;
+    if (effective === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  }
+
   function loadSavedPrefs() {
     try {
       var savedArtist = localStorage.getItem('chronolayer_artist');
@@ -409,11 +457,9 @@
         els.sortModeSelect.value = savedSort;
         store.updateSettings({ sortMode: savedSort });
       }
-      var savedTheme = localStorage.getItem('lapseit_theme');
-      if (savedTheme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        els.chkDarkMode.checked = true;
-      }
+      var savedTheme = localStorage.getItem('lapseit_theme') || 'auto';
+      els.themeModeSelect.value = savedTheme;
+      applyTheme(savedTheme);
       var savedEp = localStorage.getItem('chronolayer_endplate');
       if (savedEp !== null) {
         var ep = savedEp === '1';
@@ -546,44 +592,19 @@
     els.scrubber.max = Math.max(0, store.frames.length - 1);
     els.scrubber.value = index;
 
-    var thumbs = els.filmstrip.querySelectorAll('.thumb');
-    for (var i = 0; i < thumbs.length; i++) {
-      if (i === index) {
-        thumbs[i].classList.add('active');
-        thumbs[i].scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
-      } else {
-        thumbs[i].classList.remove('active');
+    // O(1) active thumb switch — avoids iterating all nodes or thrashing layout during playback
+    var prevActive = els.filmstrip.querySelector('.thumb.active');
+    if (prevActive) prevActive.classList.remove('active');
+    var nextActive = els.filmstrip.querySelector('.thumb[data-idx="' + index + '"]');
+    if (nextActive) {
+      nextActive.classList.add('active');
+      if (!playTimer) {
+        nextActive.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
       }
     }
   }
 
-  var _thumbCanvas = document.createElement('canvas');
-  _thumbCanvas.width = 116;
-  _thumbCanvas.height = 72;
-  var _thumbCtx = _thumbCanvas.getContext('2d');
-
-  function makeTinyThumb(frame, imgEl) {
-    if (!frame || frame.thumbUrl || !frame.dataUrl) return;
-    var img = new Image();
-    img.onload = function () {
-      try {
-        var tw = _thumbCanvas.width;
-        var th = _thumbCanvas.height;
-        _thumbCtx.fillStyle = '#0a0a0a';
-        _thumbCtx.fillRect(0, 0, tw, th);
-        var scale = Math.max(tw / img.width, th / img.height);
-        var dw = img.width * scale;
-        var dh = img.height * scale;
-        _thumbCtx.drawImage(img, (tw - dw) / 2, (th - dh) / 2, dw, dh);
-        frame.thumbUrl = _thumbCanvas.toDataURL('image/jpeg', 0.65);
-        if (imgEl && imgEl.isConnected) imgEl.src = frame.thumbUrl;
-        if (CL.sessionPersist && typeof CL.sessionPersist.putFrame === 'function') {
-          CL.sessionPersist.putFrame(frame);
-        }
-      } catch (_e) {}
-    };
-    img.src = frame.dataUrl;
-  }
+  var MAX_VISIBLE_THUMBS = 40;
 
   function createThumbElement(idx, frame) {
     var card = document.createElement('div');
@@ -593,10 +614,9 @@
 
     var img = document.createElement('img');
     img.alt = frame.actionName;
-    img.src = frame.thumbUrl || frame.dataUrl;
-    if (!frame.thumbUrl) {
-      makeTinyThumb(frame, img);
-    }
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.src = frame.dataUrl;
 
     var badge = document.createElement('span');
     badge.className = 'thumb-idx';
@@ -616,11 +636,16 @@
 
   function appendFilmstripThumb(frame, idx) {
     els.filmstrip.appendChild(createThumbElement(idx, frame));
+    // Keep DOM feather-light by capping visible thumbs to the most recent window
+    while (els.filmstrip.children.length > MAX_VISIBLE_THUMBS) {
+      els.filmstrip.removeChild(els.filmstrip.firstElementChild);
+    }
   }
 
   function renderFilmstrip() {
     var frag = document.createDocumentFragment();
-    for (var i = 0; i < store.frames.length; i++) {
+    var start = Math.max(0, store.frames.length - MAX_VISIBLE_THUMBS);
+    for (var i = start; i < store.frames.length; i++) {
       frag.appendChild(createThumbElement(i, store.frames[i]));
     }
     els.filmstrip.innerHTML = '';
@@ -655,6 +680,26 @@
     els.btnPlay.disabled = stats.frameCount < 2;
     els.btnClear.disabled = !hasFrames;
     els.btnExport.disabled = !hasFrames || store.status === 'exporting';
+
+    // Cache Health meter (guards huge 5K–9K sessions)
+    var mb = stats.totalBytes / (1024 * 1024);
+    var pct = Math.min(100, Math.round((mb / 200) * 100));
+    els.cacheHealthFill.style.width = Math.max(stats.frameCount > 0 ? 4 : 0, pct) + '%';
+    if (mb >= 180) {
+      els.cacheHealthLabel.textContent = 'Heavy';
+      els.cacheHealthLabel.classList.add('warn');
+      els.cacheHealthNote.textContent = 'Cache above 180 MB — export soon or lower Capture Max in Settings.';
+    } else if (mb >= 90) {
+      els.cacheHealthLabel.textContent = 'High';
+      els.cacheHealthLabel.classList.add('warn');
+      els.cacheHealthNote.textContent = 'Session growing large — consider lowering Capture Max for 5K+ PSDs.';
+    } else {
+      els.cacheHealthLabel.textContent = 'Optimal';
+      els.cacheHealthLabel.classList.remove('warn');
+      els.cacheHealthNote.textContent = recorder.lockedDocName
+        ? 'Locked to: ' + recorder.lockedDocName
+        : 'Document-lock ready — switching PSD tabs will not mix frames.';
+    }
   }
 
   function renderDoc(doc) {
@@ -726,6 +771,12 @@
     };
 
     try {
+      var targetSec = parseInt(els.targetDurSelect.value, 10) || 0;
+      var effectiveFps = store.settings.defaultFps;
+      if (targetSec > 0 && store.frames.length > 0) {
+        effectiveFps = Math.max(1, Math.min(60, Math.round(store.frames.length / targetSec)));
+      }
+
       var brandingOpts = {
         projectName: els.projectNameInput.value.trim() || store.settings.projectName,
         artistName: els.artistNameInput.value.trim(),
@@ -748,8 +799,8 @@
           store.frames,
           Object.assign(
             {
-              fps: store.settings.defaultFps,
-              holdLastFrameSec: store.settings.holdLastFrameSec,
+              fps: effectiveFps,
+              holdLastFrameSec: targetSec > 0 ? 0 : store.settings.holdLastFrameSec,
               maxDimension: parseInt(els.resSelect.value, 10) || 720,
               dither: els.chkDither.checked,
               loop: els.chkLoop.checked,
@@ -763,8 +814,8 @@
           store.frames,
           Object.assign(
             {
-              fps: store.settings.defaultFps,
-              holdLastFrameSec: store.settings.holdLastFrameSec,
+              fps: effectiveFps,
+              holdLastFrameSec: targetSec > 0 ? 0 : store.settings.holdLastFrameSec,
               maxDimension: parseInt(els.resSelect.value, 10) || 1280,
               backend: els.backendSelect.value,
               ffmpegPath: els.ffmpegPath.value.trim(),
@@ -813,6 +864,10 @@
     schedulePersist();
   });
   store.on('frameAdded', function (frame) {
+    lastEditAt = Date.now();
+    if (store.status === 'recording' && !elapsedStartedAt) {
+      startElapsedTimer();
+    }
     appendFilmstripThumb(frame, store.frames.length - 1);
     renderPreview(store.currentFrameIndex);
     if (CL.sessionPersist && typeof CL.sessionPersist.putFrame === 'function') {
@@ -845,6 +900,18 @@
   recorder.on('error', function (msg) {
     showToast(msg, 3500);
   });
+  recorder.on('docMismatch', function () {
+    els.captureSpinner.classList.add('hidden');
+  });
+
+  // Live theme sync when user switches Photoshop's UI brightness in CEP
+  if (root.__adobe_cep__ && typeof root.__adobe_cep__.addEventListener === 'function') {
+    root.__adobe_cep__.addEventListener('com.adobe.csxs.events.ThemeColorChanged', function () {
+      if ((els.themeModeSelect.value || 'auto') === 'auto') {
+        applyTheme('auto');
+      }
+    });
+  }
 
   // Wire UI controls
   els.btnRecord.addEventListener('click', async function () {
@@ -968,6 +1035,12 @@
     renderStats();
   });
 
+  els.targetDurSelect.addEventListener('change', function () {
+    var targetSec = parseInt(this.value, 10) || 0;
+    store.updateSettings({ targetDurationSec: targetSec });
+    renderStats();
+  });
+
   els.holdRange.addEventListener('input', function () {
     var hold = parseFloat(this.value) || 0;
     els.holdVal.textContent = hold.toFixed(1) + 's';
@@ -1011,14 +1084,68 @@
     try { localStorage.setItem('chronolayer_org_project', this.checked ? '1' : '0'); } catch (_e) {}
   });
 
-  els.chkDarkMode.addEventListener('change', function () {
-    var dark = this.checked;
-    if (dark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
+  els.themeModeSelect.addEventListener('change', function () {
+    var mode = this.value || 'auto';
+    applyTheme(mode);
+    try { localStorage.setItem('lapseit_theme', mode); } catch (_e) {}
+  });
+
+  els.btnResetWatcher.addEventListener('click', async function () {
+    await recorder.resetWatcher();
+    showToast('Capture watcher reset — no frames lost');
+  });
+
+  function refreshFFmpegStatus(showToastMsg) {
+    var ff = adapter.detectFFmpeg ? adapter.detectFFmpeg(els.ffmpegPath.value.trim()) : { available: false };
+    els.infoFFmpeg.textContent = ff.available ? 'Detected' : 'Not installed (Optional)';
+    els.infoFFmpeg.classList.toggle('ok', ff.available);
+    els.btnInstallFFmpeg.textContent = ff.available ? 'FFmpeg Detected' : 'Install FFmpeg';
+    els.btnInstallFFmpeg.disabled = ff.available;
+    if (showToastMsg) {
+      showToast(ff.available ? 'FFmpeg detected' : 'FFmpeg not found yet');
     }
-    try { localStorage.setItem('lapseit_theme', dark ? 'dark' : 'light'); } catch (_e) {}
+    return ff;
+  }
+
+  els.btnCloseFFmpegModal.addEventListener('click', function () {
+    els.ffmpegModal.classList.add('hidden');
+  });
+
+  function showFFmpegRestartPopup(msg) {
+    if (msg) els.ffmpegModalDesc.textContent = msg;
+    els.ffmpegModal.classList.remove('hidden');
+  }
+
+  els.btnRecheckFFmpeg.addEventListener('click', function () {
+    var ff = refreshFFmpegStatus(true);
+    if (ff && ff.available) {
+      showFFmpegRestartPopup(
+        'FFmpeg is detected and ready. If H.264 export does not appear immediately, restart Photoshop once.'
+      );
+    }
+  });
+
+  els.btnInstallFFmpeg.addEventListener('click', async function () {
+    if (adapter && typeof adapter.installFFmpeg === 'function') {
+      var res = await adapter.installFFmpeg();
+      if (res && res.ok) {
+        showFFmpegRestartPopup(
+          'FFmpeg installation started via ' + res.method + '. Once the installer window finishes, restart Photoshop so H.264 MP4 encoding is enabled.'
+        );
+        return;
+      }
+      if (res && res.url) {
+        openExternalUrl(res.url);
+        showFFmpegRestartPopup(
+          'Opened the FFmpeg download page. After installing FFmpeg and adding it to PATH, restart Photoshop to enable H.264 MP4 export.'
+        );
+        return;
+      }
+    }
+    openExternalUrl('https://ffmpeg.org/download.html');
+    showFFmpegRestartPopup(
+      'Opened the FFmpeg download page. After installing FFmpeg, restart Photoshop to enable H.264 MP4 export.'
+    );
   });
 
   els.btnResetSettings.addEventListener('click', function () {
@@ -1322,9 +1449,7 @@
     els.infoWebCodecs.textContent = wc ? 'Available' : 'Fallback (Pure JS)';
     els.infoWebCodecs.classList.toggle('ok', wc);
 
-    var ff = adapter.detectFFmpeg ? adapter.detectFFmpeg() : { available: false };
-    els.infoFFmpeg.textContent = ff.available ? 'Detected (' + ff.path + ')' : 'Not installed (Optional)';
-    els.infoFFmpeg.classList.toggle('ok', ff.available);
+    refreshFFmpegStatus(false);
 
     if (adapter.runtimeName === 'CEP') {
       els.ffmpegPathField.classList.remove('hidden');

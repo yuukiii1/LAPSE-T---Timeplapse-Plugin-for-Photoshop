@@ -3,21 +3,34 @@
   var CL = (root.ChronoLayer = root.ChronoLayer || {});
 
   /**
-   * Compute target even dimensions fitting within maxDim while preserving aspect ratio.
-   * Even dimensions are required by H.264 yuv420p encoders.
+   * Area-normalized scaling (inspired by F_Record): keeps total pixel area consistent
+   * across portrait, square, and ultrawide canvases while enforcing even H.264 dimensions.
    */
-  function fitDimensions(srcW, srcH, maxDim) {
+  function fitDimensions(srcW, srcH, targetRes) {
     var w = Math.max(2, srcW || 640);
     var h = Math.max(2, srcH || 360);
-    var longest = Math.max(w, h);
-    if (maxDim && longest > maxDim) {
-      var scale = maxDim / longest;
-      w = Math.round(w * scale);
-      h = Math.round(h * scale);
-    }
+    var res = targetRes || 960;
+    var area = w * h;
+    var targetArea = res * res * (16 / 9);
+    var scale = Math.min(Math.sqrt(targetArea / Math.max(1, area)), 1);
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
     w = Math.max(16, w - (w % 2));
     h = Math.max(16, h - (h % 2));
     return { width: w, height: h };
+  }
+
+  /**
+   * Verify JPEG integrity (SOI 0xFF 0xD8 and EOI 0xFF 0xD9) so truncated frames never crash exports.
+   */
+  function isValidJpeg(bytes) {
+    if (!bytes || bytes.length < 4) return false;
+    return (
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[bytes.length - 2] === 0xff &&
+      bytes[bytes.length - 1] === 0xd9
+    );
   }
 
   function loadImage(dataUrl) {
@@ -368,6 +381,7 @@
 
   CL.frameUtils = {
     fitDimensions: fitDimensions,
+    isValidJpeg: isValidJpeg,
     loadImage: loadImage,
     drawFrameToCanvas: drawFrameToCanvas,
     drawWatermark: drawWatermark,

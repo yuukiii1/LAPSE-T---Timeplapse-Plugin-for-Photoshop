@@ -107,8 +107,8 @@ ChronoHost.captureSnapshot = function (outputPath, maxDimension, quality) {
       h = Math.round(srcDoc.height.as('px'));
     } catch (eDim) {}
 
-    // Map 0-100 quality to Photoshop JPEG quality 1-12
-    var jpgQuality = Math.max(4, Math.min(12, Math.round((quality / 100) * 12)));
+    // Fast lightweight JPEG quality (capped at 10 for quick non-blocking saves)
+    var jpgQuality = Math.max(4, Math.min(10, Math.round((quality / 100) * 12)));
     var jpgOpts = new JPEGSaveOptions();
     jpgOpts.quality = jpgQuality;
     jpgOpts.embedColorProfile = false;

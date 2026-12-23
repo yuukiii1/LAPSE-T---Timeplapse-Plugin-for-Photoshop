@@ -111,37 +111,19 @@
       </button>
     </section>
 
-    <!-- Stats Strip -->
-    <section class="stats-strip">
-      <div class="stat">
-        <span class="stat-val" id="statFrames">0</span>
-        <span class="stat-lbl">Frames</span>
-      </div>
-      <div class="stat-div"></div>
-      <div class="stat">
-        <span class="stat-val" id="statDuration">0.0s</span>
-        <span class="stat-lbl">Length</span>
-      </div>
-      <div class="stat-div"></div>
-      <div class="stat">
-        <span class="stat-val" id="statSize">0 B</span>
-        <span class="stat-lbl">Cache</span>
-      </div>
-      <div class="stat-div"></div>
-      <div class="stat">
-        <span class="stat-val" id="statSkipped">0</span>
-        <span class="stat-lbl">Deduped</span>
-      </div>
-    </section>
-
-    <!-- Bottom Drawer Tabs -->
+    <!-- Bottom Drawer Tabs (2 balanced rows) -->
     <section class="drawer">
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="export" role="tab" aria-selected="true">Export</button>
-        <button class="tab" data-tab="watermark" role="tab" aria-selected="false">Watermark</button>
-        <button class="tab" data-tab="endplate" role="tab" aria-selected="false">End Plate</button>
-        <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
-        <button class="tab" data-tab="about" role="tab" aria-selected="false">About</button>
+      <div class="tabs-grid" role="tablist">
+        <div class="tabs-row">
+          <button class="tab active" data-tab="export" role="tab" aria-selected="true">Export</button>
+          <button class="tab" data-tab="watermark" role="tab" aria-selected="false">Watermark</button>
+          <button class="tab" data-tab="endplate" role="tab" aria-selected="false">End Plate</button>
+        </div>
+        <div class="tabs-row">
+          <button class="tab" data-tab="metrics" role="tab" aria-selected="false">Metrics</button>
+          <button class="tab" data-tab="settings" role="tab" aria-selected="false">Settings</button>
+          <button class="tab" data-tab="about" role="tab" aria-selected="false">About</button>
+        </div>
       </div>
 
       <!-- EXPORT TAB -->
@@ -174,6 +156,18 @@
               <option value="1920">1920p (Full HD)</option>
             </select>
           </div>
+          <div class="field flex-1">
+            <label class="label" for="targetDurSelect">Target Length</label>
+            <select id="targetDurSelect" class="select">
+              <option value="0" selected>Auto (FPS)</option>
+              <option value="15">15s (Reel)</option>
+              <option value="30">30s (Short)</option>
+              <option value="60">60s (Full)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
           <div class="field flex-1" id="mp4BackendField">
             <label class="label" for="backendSelect">Encoder</label>
             <select id="backendSelect" class="select">
@@ -311,6 +305,39 @@
         </button>
       </div>
 
+      <!-- METRICS TAB -->
+      <div class="tab-panel" id="panel-metrics">
+        <section class="stats-strip stats-grid-2">
+          <div class="stat">
+            <span class="stat-val" id="statFrames">0</span>
+            <span class="stat-lbl">Frames</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val" id="statDuration">0.0s</span>
+            <span class="stat-lbl">Length</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val" id="statSize">0 B</span>
+            <span class="stat-lbl">Cache</span>
+          </div>
+          <div class="stat">
+            <span class="stat-val" id="statSkipped">0</span>
+            <span class="stat-lbl">Deduped</span>
+          </div>
+        </section>
+
+        <div class="health-box" id="cacheHealthBox">
+          <div class="health-head">
+            <span class="health-title">Cache Health</span>
+            <span class="health-badge" id="cacheHealthLabel">Optimal</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="cacheHealthFill"></div>
+          </div>
+          <div class="health-note" id="cacheHealthNote">Document-lock active — switching PSD tabs won't mix frames.</div>
+        </div>
+      </div>
+
       <!-- SETTINGS TAB -->
       <div class="tab-panel" id="panel-settings">
         <div class="mode-card">
@@ -334,22 +361,28 @@
             <label class="label" for="capResSelect">Capture Max</label>
             <select id="capResSelect" class="select">
               <option value="720">720 px</option>
-              <option value="1280" selected>1280 px</option>
+              <option value="960" selected>960 px (Light)</option>
+              <option value="1280">1280 px</option>
               <option value="1920">1920 px</option>
             </select>
           </div>
         </div>
 
         <div class="field">
-          <label class="label" for="capQualRange">Snapshot Cache Quality <span class="label-val" id="capQualVal">82%</span></label>
-          <input type="range" id="capQualRange" min="45" max="95" value="82" class="slider" />
+          <label class="label" for="capQualRange">Snapshot Cache Quality <span class="label-val" id="capQualVal">70%</span></label>
+          <input type="range" id="capQualRange" min="45" max="95" value="70" class="slider" />
+        </div>
+
+        <div class="field">
+          <label class="label" for="themeModeSelect">Appearance Theme</label>
+          <select id="themeModeSelect" class="select">
+            <option value="auto" selected>Auto (Match Photoshop)</option>
+            <option value="light">Light (Archive Paper)</option>
+            <option value="dark">Dark (Studio Ink)</option>
+          </select>
         </div>
 
         <div class="switch-list">
-          <label class="switch-row">
-            <span>Dark mode</span>
-            <input type="checkbox" id="chkDarkMode" />
-          </label>
           <label class="switch-row">
             <span>Organize exports by project folder</span>
             <input type="checkbox" id="chkOrgProject" checked />
@@ -377,9 +410,23 @@
           <input type="text" id="ffmpegPath" class="input" placeholder="Auto-detect from PATH" />
         </div>
 
-        <button type="button" id="btnResetSettings" class="btn btn-preview-ep">
-          Reset Saved Preferences
-        </button>
+        <div class="field-row">
+          <button type="button" id="btnInstallFFmpeg" class="btn btn-preview-ep flex-1">
+            Install FFmpeg
+          </button>
+          <button type="button" id="btnRecheckFFmpeg" class="btn btn-preview-ep" title="Re-check FFmpeg installation">
+            Check
+          </button>
+        </div>
+
+        <div class="field-row">
+          <button type="button" id="btnResetWatcher" class="btn btn-preview-ep flex-1" title="Re-attach capture listener without losing frames">
+            Reset Watcher
+          </button>
+          <button type="button" id="btnResetSettings" class="btn btn-preview-ep flex-1">
+            Reset Prefs
+          </button>
+        </div>
       </div>
 
       <!-- ABOUT TAB -->
@@ -444,6 +491,17 @@
 
     <!-- Toast -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- FFmpeg Installed Restart Modal -->
+    <div id="ffmpegModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ffmpegModalTitle">
+      <div class="modal-card">
+        <div class="modal-title" id="ffmpegModalTitle">FFmpeg Installed</div>
+        <p class="modal-desc" id="ffmpegModalDesc">FFmpeg is ready for studio-grade H.264 MP4 exports. Please restart Photoshop so it can load the updated system PATH.</p>
+        <div class="modal-actions">
+          <button type="button" id="btnCloseFFmpegModal" class="btn btn-primary modal-btn">Got It</button>
+        </div>
+      </div>
+    </div>
 
     <!-- First-Launch Save Folder Modal -->
     <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">

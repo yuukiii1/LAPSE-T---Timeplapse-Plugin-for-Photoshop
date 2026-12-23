@@ -52,7 +52,7 @@
    */
   function buildPalette(rgba, maxColors) {
     var pixelCount = rgba.length >> 2;
-    var stride = Math.max(1, Math.floor(pixelCount / 12000));
+    var stride = Math.max(1, Math.floor(pixelCount / 6000));
     var samples = [];
     for (var i = 0; i < pixelCount; i += stride) {
       var o = i << 2;
@@ -408,7 +408,7 @@
         delayMs: delayMs
       });
       onProgress(((i + 1) / frames.length) * 0.4, 'Preparing frame ' + (i + 1) + '/' + frames.length);
-      if (i % 4 === 3) {
+      if (i % 3 === 2) {
         await new Promise(function (resolve) { setTimeout(resolve, 0); });
       }
     }
