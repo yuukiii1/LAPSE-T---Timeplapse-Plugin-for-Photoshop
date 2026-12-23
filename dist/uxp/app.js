@@ -4,7 +4,7 @@
 
   var APP_META = {
     name: 'LAPSE!T',
-    version: '1.0.0-beta.1',
+    version: '1.0.0-beta.2',
     author: 'Dheeman Shrivastav',
     githubRepo: 'yuukiii1/LAPSE-T---Timeplapse-Plugin-for-Photoshop',
     autoCheckIntervalMs: 12 * 60 * 60 * 1000 // 12 hours
