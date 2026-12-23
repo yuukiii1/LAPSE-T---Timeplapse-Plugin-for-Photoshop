@@ -175,27 +175,35 @@
     var total = contentTotal + endPlateFrames;
     var samples = [];
 
+    var lastSrcIdx = -1;
+    var cachedHoldJpgBytes = null;
     for (var i = 0; i < contentTotal; i++) {
       var srcIdx = Math.min(i, frames.length - 1);
-      var img = srcIdx === 0 ? firstImg : await CL.frameUtils.loadImage(frames[srcIdx].dataUrl);
-      CL.frameUtils.drawFrameToCanvas(img, canvas, ctx, dim.width, dim.height, '#111215');
-      if (options.watermarkEnabled) {
-        CL.frameUtils.drawWatermark(ctx, dim.width, dim.height, {
-          text: options.watermarkText,
-          artistName: options.artistName,
-          projectName: options.projectName,
-          position: options.watermarkPosition,
-          opacity: options.watermarkOpacity,
-          sizePct: options.watermarkSizePct,
-          color: options.watermarkColor,
-          rotation: options.watermarkRotation
-        });
+      var jpgBytes;
+      if (srcIdx === lastSrcIdx && cachedHoldJpgBytes) {
+        jpgBytes = cachedHoldJpgBytes;
+      } else {
+        var img = srcIdx === 0 ? firstImg : await CL.frameUtils.loadImage(frames[srcIdx].dataUrl);
+        CL.frameUtils.drawFrameToCanvas(img, canvas, ctx, dim.width, dim.height, '#111215');
+        if (options.watermarkEnabled) {
+          CL.frameUtils.drawWatermark(ctx, dim.width, dim.height, {
+            text: options.watermarkText,
+            artistName: options.artistName,
+            projectName: options.projectName,
+            position: options.watermarkPosition,
+            opacity: options.watermarkOpacity,
+            sizePct: options.watermarkSizePct,
+            color: options.watermarkColor,
+            rotation: options.watermarkRotation
+          });
+        }
+        if (options.showStepLabel) {
+          CL.frameUtils.drawStepLabel(ctx, dim.width, dim.height, srcIdx + 1, frames[srcIdx].actionName);
+        }
+        jpgBytes = CL.frameUtils.dataUrlToUint8(canvas.toDataURL('image/jpeg', 0.88));
+        lastSrcIdx = srcIdx;
+        cachedHoldJpgBytes = jpgBytes;
       }
-      if (options.showStepLabel) {
-        CL.frameUtils.drawStepLabel(ctx, dim.width, dim.height, srcIdx + 1, frames[srcIdx].actionName);
-      }
-      var jpgUrl = canvas.toDataURL('image/jpeg', 0.88);
-      var jpgBytes = CL.frameUtils.dataUrlToUint8(jpgUrl);
       samples.push({
         data: jpgBytes,
         duration: frameDuration,

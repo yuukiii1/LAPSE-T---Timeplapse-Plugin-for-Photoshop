@@ -123,7 +123,7 @@
           isUndo: isUndo,
           descriptor: descriptor
         });
-      }, 90);
+      }, 280);
     };
 
     try {

@@ -4,6 +4,7 @@ import zlib from 'node:zlib';
 
 const ROOT = path.resolve(process.cwd());
 const DIST = path.join(ROOT, 'dist');
+const TEST_DIR = path.join(ROOT, 'test');
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -152,6 +153,15 @@ fs.copyFileSync(
   path.join(cepOut, '.debug')
 );
 
+// Mirror unpacked test builds into test/ (no zipping)
+fs.rmSync(TEST_DIR, { recursive: true, force: true });
+const testUxp = path.join(TEST_DIR, 'LAPSEIT-UXP');
+const testCep = path.join(TEST_DIR, 'LAPSEIT-CEP');
+copyDir(uxpOut, testUxp);
+copyDir(cepOut, testCep);
+
 console.log('LAPSE!T build complete:');
 console.log('  - UXP (PS 2021+):       ', uxpOut);
 console.log('  - CEP (CC 2014-2024+):  ', cepOut);
+console.log('  - Test UXP folder:      ', testUxp);
+console.log('  - Test CEP folder:      ', testCep);

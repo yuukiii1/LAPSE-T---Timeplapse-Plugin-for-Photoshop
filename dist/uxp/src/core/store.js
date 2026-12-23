@@ -120,14 +120,14 @@
 
   SessionStore.prototype.deleteFrame = function (index) {
     if (index < 0 || index >= this.frames.length) return;
-    this.frames.splice(index, 1);
+    var removed = this.frames.splice(index, 1)[0];
     for (var i = 0; i < this.frames.length; i++) {
       this.frames[i].index = i;
     }
     if (this.currentFrameIndex >= this.frames.length) {
       this.currentFrameIndex = this.frames.length - 1;
     }
-    this.emit('frameDeleted', index);
+    this.emit('frameDeleted', { index: index, id: removed ? removed.id : null });
     this.emit('change', this.getStats());
   };
 

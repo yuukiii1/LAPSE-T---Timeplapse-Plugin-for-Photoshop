@@ -68,10 +68,10 @@ html, body {
 }
 
 .app-shell {
-  max-width: 480px;
-  margin: 0 auto;
+  width: 100%;
+  min-width: 240px;
   min-height: 100vh;
-  padding: 12px;
+  padding: 10px;
   background-color: var(--paper);
   background-image:
     repeating-linear-gradient(
@@ -81,11 +81,31 @@ html, body {
       transparent 1px,
       transparent 20px
     );
-  border-left: 1px solid var(--rule-dark);
-  border-right: 1px solid var(--rule-dark);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
+}
+
+@media (max-width: 290px) {
+  .app-shell {
+    padding: 7px;
+    gap: 6px;
+  }
+  .brand-name {
+    font-size: 16px;
+  }
+  .elapsed-timer {
+    font-size: 13px;
+    padding: 2px 5px;
+  }
+  .tab {
+    font-size: 7.5px;
+    letter-spacing: 0.01em;
+  }
+  .field-row {
+    flex-direction: column;
+    gap: 7px;
+  }
 }
 
 /* Header — Dossier File Stamp */

@@ -118,6 +118,84 @@
   var elapsedTimerId = null;
   var elapsedMs = 0;
   var elapsedStartedAt = 0;
+  var persistTimer = null;
+  var isRestoring = false;
+
+  function serializeMeta() {
+    var liveElapsed = elapsedMs + (elapsedStartedAt ? Date.now() - elapsedStartedAt : 0);
+    return {
+      nextFrameId: store.nextFrameId,
+      document: store.document,
+      status: store.status,
+      elapsedMs: liveElapsed,
+      elapsedStartedAt: store.status === 'recording' ? Date.now() : 0,
+      currentFrameIndex: store.currentFrameIndex,
+      skippedDuplicates: store.skippedDuplicates
+    };
+  }
+
+  function serializeSession() {
+    var meta = serializeMeta();
+    meta.frames = store.frames;
+    return meta;
+  }
+
+  function schedulePersist() {
+    if (isRestoring || !CL.sessionPersist) return;
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(function () {
+      if (typeof CL.sessionPersist.saveMeta === 'function') {
+        CL.sessionPersist.saveMeta(serializeMeta());
+      } else {
+        CL.sessionPersist.save(serializeSession());
+      }
+    }, 180);
+  }
+
+  function flushPersistNow() {
+    if (isRestoring || !CL.sessionPersist) return;
+    clearTimeout(persistTimer);
+    if (typeof CL.sessionPersist.saveMeta === 'function') {
+      CL.sessionPersist.saveMeta(serializeMeta());
+    } else {
+      CL.sessionPersist.save(serializeSession());
+    }
+  }
+
+  async function restorePersistedSession() {
+    if (!CL.sessionPersist) return;
+    isRestoring = true;
+    try {
+      var saved = await CL.sessionPersist.load();
+      if (!saved) return;
+
+      if (Array.isArray(saved.frames) && saved.frames.length > 0) {
+        store.frames = saved.frames;
+        store.nextFrameId = saved.nextFrameId || saved.frames.length + 1;
+        store.skippedDuplicates = saved.skippedDuplicates || 0;
+        store.currentFrameIndex =
+          typeof saved.currentFrameIndex === 'number'
+            ? Math.max(0, Math.min(saved.frames.length - 1, saved.currentFrameIndex))
+            : saved.frames.length - 1;
+        renderFilmstrip();
+        renderPreview(store.currentFrameIndex);
+      }
+
+      elapsedMs = saved.elapsedMs || 0;
+      elapsedStartedAt = 0;
+      renderElapsedTimer();
+
+      if (saved.status === 'recording') {
+        await recorder.start();
+      } else if (saved.status === 'paused') {
+        store.setStatus('paused');
+      }
+      renderStats();
+    } catch (_e) {}
+    finally {
+      isRestoring = false;
+    }
+  }
 
   function formatHMS(ms) {
     var totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -473,44 +551,92 @@
     }
   }
 
-  function renderFilmstrip() {
-    els.filmstrip.innerHTML = '';
-    for (var i = 0; i < store.frames.length; i++) {
-      (function (idx, frame) {
-        var card = document.createElement('div');
-        card.className = 'thumb' + (idx === store.currentFrameIndex ? ' active' : '');
-        card.title = '#' + (idx + 1) + ' — ' + frame.actionName;
+  var _thumbCanvas = document.createElement('canvas');
+  _thumbCanvas.width = 116;
+  _thumbCanvas.height = 72;
+  var _thumbCtx = _thumbCanvas.getContext('2d');
 
-        var img = document.createElement('img');
-        img.src = frame.dataUrl;
-        img.alt = frame.actionName;
-
-        var badge = document.createElement('span');
-        badge.className = 'thumb-idx';
-        badge.textContent = String(idx + 1);
-
-        var del = document.createElement('button');
-        del.className = 'thumb-del';
-        del.textContent = '×';
-        del.title = 'Remove frame';
-        del.addEventListener('click', function (e) {
-          e.stopPropagation();
-          stopPlayback();
-          store.deleteFrame(idx);
-        });
-
-        card.addEventListener('click', function () {
-          stopPlayback();
-          store.setCurrentFrame(idx);
-        });
-
-        card.appendChild(img);
-        card.appendChild(badge);
-        card.appendChild(del);
-        els.filmstrip.appendChild(card);
-      })(i, store.frames[i]);
-    }
+  function makeTinyThumb(frame, imgEl) {
+    if (!frame || frame.thumbUrl || !frame.dataUrl) return;
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var tw = _thumbCanvas.width;
+        var th = _thumbCanvas.height;
+        _thumbCtx.fillStyle = '#0a0a0a';
+        _thumbCtx.fillRect(0, 0, tw, th);
+        var scale = Math.max(tw / img.width, th / img.height);
+        var dw = img.width * scale;
+        var dh = img.height * scale;
+        _thumbCtx.drawImage(img, (tw - dw) / 2, (th - dh) / 2, dw, dh);
+        frame.thumbUrl = _thumbCanvas.toDataURL('image/jpeg', 0.65);
+        if (imgEl && imgEl.isConnected) imgEl.src = frame.thumbUrl;
+        if (CL.sessionPersist && typeof CL.sessionPersist.putFrame === 'function') {
+          CL.sessionPersist.putFrame(frame);
+        }
+      } catch (_e) {}
+    };
+    img.src = frame.dataUrl;
   }
+
+  function createThumbElement(idx, frame) {
+    var card = document.createElement('div');
+    card.className = 'thumb' + (idx === store.currentFrameIndex ? ' active' : '');
+    card.setAttribute('data-idx', String(idx));
+    card.title = '#' + (idx + 1) + ' — ' + frame.actionName;
+
+    var img = document.createElement('img');
+    img.alt = frame.actionName;
+    img.src = frame.thumbUrl || frame.dataUrl;
+    if (!frame.thumbUrl) {
+      makeTinyThumb(frame, img);
+    }
+
+    var badge = document.createElement('span');
+    badge.className = 'thumb-idx';
+    badge.textContent = String(idx + 1);
+
+    var del = document.createElement('button');
+    del.className = 'thumb-del';
+    del.setAttribute('data-del', '1');
+    del.textContent = '×';
+    del.title = 'Remove frame';
+
+    card.appendChild(img);
+    card.appendChild(badge);
+    card.appendChild(del);
+    return card;
+  }
+
+  function appendFilmstripThumb(frame, idx) {
+    els.filmstrip.appendChild(createThumbElement(idx, frame));
+  }
+
+  function renderFilmstrip() {
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < store.frames.length; i++) {
+      frag.appendChild(createThumbElement(i, store.frames[i]));
+    }
+    els.filmstrip.innerHTML = '';
+    els.filmstrip.appendChild(frag);
+  }
+
+  // Single delegated click handler for the entire filmstrip (O(1) listeners)
+  els.filmstrip.addEventListener('click', function (e) {
+    var target = e.target;
+    if (!target || !target.closest) return;
+    var card = target.closest('.thumb');
+    if (!card) return;
+    var idx = parseInt(card.getAttribute('data-idx'), 10);
+    if (isNaN(idx)) return;
+    stopPlayback();
+    if (target.getAttribute('data-del') === '1') {
+      e.stopPropagation();
+      store.deleteFrame(idx);
+    } else {
+      store.setCurrentFrame(idx);
+    }
+  });
 
   function renderStats() {
     var stats = store.getStats();
@@ -673,27 +799,38 @@
   }
 
   // Wire Store events
-  store.on('document', renderDoc);
-  store.on('status', renderStatus);
-  store.on('cursor', renderPreview);
+  store.on('document', function (doc) { renderDoc(doc); schedulePersist(); });
+  store.on('status', function (st) { renderStatus(st); schedulePersist(); });
+  store.on('cursor', function (idx) { renderPreview(idx); schedulePersist(); });
   store.on('change', function () {
     renderStats();
+    schedulePersist();
   });
-  store.on('frameAdded', function () {
+  store.on('frameAdded', function (frame) {
+    appendFilmstripThumb(frame, store.frames.length - 1);
+    renderPreview(store.currentFrameIndex);
+    if (CL.sessionPersist && typeof CL.sessionPersist.putFrame === 'function') {
+      CL.sessionPersist.putFrame(frame);
+    }
+    schedulePersist();
+  });
+  store.on('frameDeleted', function (payload) {
     renderFilmstrip();
     renderPreview(store.currentFrameIndex);
-  });
-  store.on('frameDeleted', function () {
-    renderFilmstrip();
-    renderPreview(store.currentFrameIndex);
+    if (payload && payload.id !== null && CL.sessionPersist && typeof CL.sessionPersist.deleteFrame === 'function') {
+      CL.sessionPersist.deleteFrame(payload.id);
+    }
+    schedulePersist();
   });
   store.on('sorted', function () {
     renderFilmstrip();
     renderPreview(store.currentFrameIndex);
+    schedulePersist();
   });
   store.on('cleared', function () {
     renderFilmstrip();
     renderPreview(-1);
+    if (CL.sessionPersist) CL.sessionPersist.clear();
   });
 
   recorder.on('capturing', function (busy) {
@@ -1180,6 +1317,30 @@
     var doc = await adapter.getActiveDocument();
     store.setDocument(doc);
     renderStats();
+
+    // Restore active frames, elapsed timer, and recording state across panel collapses/reloads
+    await restorePersistedSession();
+
+    // Flush state before unload/visibility collapse so collapsing to an icon never drops data
+    window.addEventListener('beforeunload', flushPersistNow);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) flushPersistNow();
+    });
+
+    // Register UXP panel lifecycle hooks for smooth dock/collapse persistence
+    if (adapter && adapter.runtimeName === 'UXP' && adapter.uxp && adapter.uxp.entrypoints) {
+      try {
+        adapter.uxp.entrypoints.setup({
+          panels: {
+            lapseitPanel: {
+              show: function () { renderElapsedTimer(); renderStats(); },
+              hide: function () { flushPersistNow(); },
+              destroy: function () { flushPersistNow(); }
+            }
+          }
+        });
+      } catch (_e) {}
+    }
 
     // Restore UXP persistent folder token if available
     try {

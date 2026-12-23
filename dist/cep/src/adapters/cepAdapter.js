@@ -69,9 +69,9 @@
   CEPAdapter.prototype.subscribeToEdits = function (callback) {
     var self = this;
     var active = true;
-    // Lightweight history-state watcher — NEVER captures when document is idle
+    // Lightweight history-state watcher — NEVER captures when document is idle or panel hidden
     var timer = setInterval(async function () {
-      if (!active) return;
+      if (!active || (typeof document !== 'undefined' && document.hidden)) return;
       var info = await self.getActiveDocument();
       if (!active || !info || !info.hasDocument) return;
 

@@ -226,8 +226,7 @@
     var endCode = clearCode + 1;
     var codeSize = minCodeSize + 1;
     var nextCode = endCode + 1;
-    var dict = new Int32Array(4096 * 256);
-    // Use sparse hash table for speed and low memory
+    // Sparse hash table for fast LZW lookup with minimal memory
     var table = Object.create(null);
 
     var bitBuf = 0;
@@ -259,7 +258,6 @@
       nextCode = endCode + 1;
     }
 
-    void dict;
     emitCode(clearCode);
     var prefix = indices[0];
     for (var i = 1; i < indices.length; i++) {
@@ -410,6 +408,9 @@
         delayMs: delayMs
       });
       onProgress(((i + 1) / frames.length) * 0.4, 'Preparing frame ' + (i + 1) + '/' + frames.length);
+      if (i % 4 === 3) {
+        await new Promise(function (resolve) { setTimeout(resolve, 0); });
+      }
     }
 
     if (options.endPlateEnabled && (options.endPlateDurationSec || 0) > 0) {
