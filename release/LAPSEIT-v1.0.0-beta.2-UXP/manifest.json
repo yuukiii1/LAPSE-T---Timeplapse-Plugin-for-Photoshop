@@ -1,0 +1,77 @@
+{
+  "id": "com.dheemanshrivastav.lapseit",
+  "name": "LAPSE!T",
+  "version": "1.0.0",
+  "main": "index.html",
+  "manifestVersion": 5,
+  "host": [
+    {
+      "app": "PS",
+      "minVersion": "22.0.0"
+    }
+  ],
+  "entrypoints": [
+    {
+      "type": "panel",
+      "id": "lapseitPanel",
+      "label": {
+        "default": "LAPSE!T"
+      },
+      "minimumSize": {
+        "width": 240,
+        "height": 320
+      },
+      "maximumSize": {
+        "width": 2000,
+        "height": 2000
+      },
+      "preferredDockedSize": {
+        "width": 280,
+        "height": 600
+      },
+      "preferredFloatingSize": {
+        "width": 380,
+        "height": 680
+      },
+      "icons": [
+        {
+          "width": 23,
+          "height": 23,
+          "path": "icons/icon-23.png",
+          "scale": [1, 2],
+          "theme": ["dark", "darkest", "medium", "light", "lightest"]
+        },
+        {
+          "width": 48,
+          "height": 48,
+          "path": "icons/icon-48.png",
+          "scale": [1, 2],
+          "theme": ["dark", "darkest", "medium", "light", "lightest"]
+        }
+      ]
+    }
+  ],
+  "requiredPermissions": {
+    "localFileSystem": "request",
+    "clipboard": "readAndWrite",
+    "allowCodeGenerationFromStrings": false,
+    "network": {
+      "domains": [
+        "https://api.github.com",
+        "https://github.com"
+      ]
+    },
+    "launchProcess": {
+      "schemes": ["https", "http"]
+    }
+  },
+  "icons": [
+    {
+      "width": 48,
+      "height": 48,
+      "path": "icons/icon-48.png",
+      "scale": [1, 2],
+      "theme": ["dark", "darkest", "medium", "light", "lightest"]
+    }
+  ]
+}
