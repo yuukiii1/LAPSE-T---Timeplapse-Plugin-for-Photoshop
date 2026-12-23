@@ -54,7 +54,16 @@
   "requiredPermissions": {
     "localFileSystem": "request",
     "clipboard": "readAndWrite",
-    "allowCodeGenerationFromStrings": false
+    "allowCodeGenerationFromStrings": false,
+    "network": {
+      "domains": [
+        "https://api.github.com",
+        "https://github.com"
+      ]
+    },
+    "launchProcess": {
+      "schemes": ["https", "http"]
+    }
   },
   "icons": [
     {

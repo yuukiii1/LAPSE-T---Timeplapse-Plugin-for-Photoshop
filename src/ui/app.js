@@ -6,7 +6,8 @@
     name: 'LAPSE!T',
     version: '1.0.0-beta.1',
     author: 'Dheeman Shrivastav',
-    updateManifestUrl: '' // Optional: set to hosted JSON { "version": "1.0.1", "url": "..." }
+    githubRepo: 'yuukiii1/LAPSE-T---Timeplapse-Plugin-for-Photoshop',
+    autoCheckIntervalMs: 12 * 60 * 60 * 1000 // 12 hours
   };
 
   function $(id) {
@@ -101,6 +102,7 @@
     aboutAuthor: $('aboutAuthor'),
     aboutPsVersion: $('aboutPsVersion'),
     btnCheckUpdates: $('btnCheckUpdates'),
+    btnInstallUpdate: $('btnInstallUpdate'),
     updateStatus: $('updateStatus'),
     infoRuntime: $('infoRuntime'),
     infoWebCodecs: $('infoWebCodecs'),
@@ -894,30 +896,134 @@
     showToast('Preferences reset — reload panel to apply defaults', 3500);
   });
 
-  els.btnCheckUpdates.addEventListener('click', async function () {
-    els.btnCheckUpdates.disabled = true;
-    els.updateStatus.classList.remove('hidden');
-    els.updateStatus.textContent = 'Checking for updates…';
+  var latestUpdateInfo = null;
 
-    try {
-      if (!APP_META.updateManifestUrl) {
-        await new Promise(function (r) { setTimeout(r, 450); });
-        els.updateStatus.textContent = 'You are on the latest version (v' + APP_META.version + ').';
-      } else {
-        var res = await fetch(APP_META.updateManifestUrl, { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        var data = await res.json();
-        if (data && data.version && data.version !== APP_META.version) {
-          els.updateStatus.textContent = 'Update available: v' + data.version + ' (installed v' + APP_META.version + ')';
-        } else {
-          els.updateStatus.textContent = 'You are up to date (v' + APP_META.version + ').';
+  function parseSemver(v) {
+    var clean = String(v || '').trim().replace(/^v/i, '');
+    var parts = clean.split('-');
+    var nums = (parts[0] || '0.0.0').split('.').map(function (n) { return parseInt(n, 10) || 0; });
+    return {
+      major: nums[0] || 0,
+      minor: nums[1] || 0,
+      patch: nums[2] || 0,
+      prerelease: parts[1] || ''
+    };
+  }
+
+  function compareSemver(a, b) {
+    var pa = parseSemver(a);
+    var pb = parseSemver(b);
+    if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1;
+    if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1;
+    if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1;
+    if (pa.prerelease === pb.prerelease) return 0;
+    if (!pa.prerelease) return 1; // release > prerelease
+    if (!pb.prerelease) return -1;
+    return pa.prerelease.localeCompare(pb.prerelease);
+  }
+
+  function pickReleaseAsset(release, runtimeName) {
+    var assets = (release && release.assets) || [];
+    var preferred = [];
+    if (runtimeName === 'UXP') preferred = ['.ccx', 'uxp'];
+    else if (runtimeName === 'CEP') preferred = ['.zxp', 'cep'];
+    else preferred = ['preview'];
+
+    for (var p = 0; p < preferred.length; p++) {
+      var token = preferred[p];
+      for (var i = 0; i < assets.length; i++) {
+        var name = String(assets[i].name || '').toLowerCase();
+        if (name.indexOf(token) !== -1 && assets[i].browser_download_url) {
+          return assets[i];
         }
       }
-    } catch (_e) {
-      els.updateStatus.textContent = 'Could not reach update server — current v' + APP_META.version;
-    } finally {
-      els.btnCheckUpdates.disabled = false;
     }
+    return null;
+  }
+
+  function openExternalUrl(url) {
+    if (!url) return;
+    try {
+      if (adapter && adapter.runtimeName === 'UXP' && adapter.uxp && adapter.uxp.shell && adapter.uxp.shell.openExternal) {
+        adapter.uxp.shell.openExternal(url);
+        return;
+      }
+      if (typeof root.cep !== 'undefined' && root.cep.util && root.cep.util.openURLInDefaultBrowser) {
+        root.cep.util.openURLInDefaultBrowser(url);
+        return;
+      }
+    } catch (_e) {}
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  async function checkForUpdates(silent) {
+    if (!silent) {
+      els.btnCheckUpdates.disabled = true;
+      els.updateStatus.classList.remove('hidden');
+      els.updateStatus.textContent = 'Checking GitHub releases…';
+    }
+    els.btnInstallUpdate.classList.add('hidden');
+    latestUpdateInfo = null;
+
+    var apiUrl = 'https://api.github.com/repos/' + APP_META.githubRepo + '/releases/latest';
+    var repoReleasesUrl = 'https://github.com/' + APP_META.githubRepo + '/releases';
+
+    try {
+      var res = await fetch(apiUrl, {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' }
+      });
+      try { localStorage.setItem('lapseit_last_update_check', String(Date.now())); } catch (_e) {}
+
+      if (res.status === 404) {
+        if (!silent) {
+          els.updateStatus.textContent = 'No published release yet (current v' + APP_META.version + ').';
+        }
+        return;
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+
+      var data = await res.json();
+      var tag = data.tag_name || data.name || '';
+      if (tag && compareSemver(tag, APP_META.version) > 0) {
+        var asset = pickReleaseAsset(data, adapter.runtimeName);
+        latestUpdateInfo = {
+          version: tag,
+          url: (asset && asset.browser_download_url) || data.html_url || repoReleasesUrl,
+          assetName: asset ? asset.name : ''
+        };
+        els.updateStatus.classList.remove('hidden');
+        els.updateStatus.textContent =
+          'Update available: ' + tag + ' (installed v' + APP_META.version + ')' +
+          (asset ? ' · ' + asset.name : '');
+        els.btnInstallUpdate.classList.remove('hidden');
+        if (silent) {
+          showToast('LAPSE!T ' + tag + ' available — check About tab', 4500);
+        }
+      } else if (!silent) {
+        els.updateStatus.textContent = 'Up to date (v' + APP_META.version + ').';
+      }
+    } catch (_err) {
+      if (!silent) {
+        els.updateStatus.textContent = 'Offline or unreachable — current v' + APP_META.version;
+      }
+    } finally {
+      if (!silent) els.btnCheckUpdates.disabled = false;
+    }
+  }
+
+  els.btnCheckUpdates.addEventListener('click', function () {
+    checkForUpdates(false);
+  });
+
+  els.btnInstallUpdate.addEventListener('click', async function () {
+    if (!latestUpdateInfo || !latestUpdateInfo.url) return;
+    openExternalUrl(latestUpdateInfo.url);
+    els.updateStatus.textContent =
+      adapter.runtimeName === 'UXP'
+        ? 'Opened ' + latestUpdateInfo.version + ' download — open the .ccx to install.'
+        : 'Opened ' + latestUpdateInfo.version + ' download in browser.';
+    showToast('Downloading LAPSE!T ' + latestUpdateInfo.version, 3500);
   });
 
   els.chkLoop.addEventListener('change', function () {
@@ -1114,6 +1220,12 @@
       // Show first-launch Save Folder prompt once
       if (!localStorage.getItem('chronolayer_save_folder_set')) {
         els.folderModal.classList.remove('hidden');
+      }
+
+      // Auto-check GitHub Releases once every 12 hours (silent in background)
+      var lastCheck = parseInt(localStorage.getItem('lapseit_last_update_check') || '0', 10) || 0;
+      if (Date.now() - lastCheck > APP_META.autoCheckIntervalMs) {
+        setTimeout(function () { checkForUpdates(true); }, 2500);
       }
     } catch (_e) {}
   }
