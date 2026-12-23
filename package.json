@@ -1,0 +1,24 @@
+{
+  "name": "lapse-it",
+  "version": "1.0.0-beta.1",
+  "author": "Dheeman Shrivastav",
+  "description": "LAPSE!T — Classified archive-themed smart action-triggered timelapse plugin for Adobe Photoshop (UXP 2021+ & CEP CC 2014–2024+) with hybrid GIF & MP4 export.",
+  "main": "dist/uxp/index.html",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/verify-encoders.mjs",
+    "dev": "node scripts/serve.mjs",
+    "check": "node scripts/build.mjs && node scripts/verify-encoders.mjs",
+    "beta": "node scripts/build.mjs && node scripts/verify-encoders.mjs && node scripts/package-beta.mjs"
+  },
+  "keywords": [
+    "photoshop",
+    "timelapse",
+    "uxp",
+    "cep",
+    "gif",
+    "mp4",
+    "plugin"
+  ],
+  "license": "MIT"
+}
