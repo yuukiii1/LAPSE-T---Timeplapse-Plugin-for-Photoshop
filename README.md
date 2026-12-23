@@ -51,7 +51,7 @@ Download the latest release from **[GitHub Releases](https://github.com/yuukiii1
 5. Inside Photoshop, open **Plugins → LAPSE!T**.
 6. *(Optional — create a one-click `.ccx` installer)*: In UXP Developer Tool, click **`•••` → Package** to export a shareable `.ccx` file.
 
-### Option B · Photoshop CC 2014–2024+ (CEP)
+### Option B · Photoshop CC 2014–2024+ (CEP — Installer Script)
 1. Download and unzip **`LAPSEIT-v1.0.0-beta.1-CEP.zip`**.
 2. Run the included installer script:
    - **Windows (PowerShell):**
@@ -66,7 +66,55 @@ Download the latest release from **[GitHub Releases](https://github.com/yuukiii1
 3. **Restart Photoshop**.
 4. Open **Window → Extensions (legacy) → LAPSE!T**.
 
-### Option C · Signed `.zxp` Package (CEP)
+### Option C · Manual Copy-Paste Install (No Scripts)
+
+#### CEP (Photoshop CC 2014–2024+)
+1. Unzip **`LAPSEIT-v1.0.0-beta.1-CEP.zip`**.
+2. Copy the **`LAPSEIT`** folder into your Adobe CEP `extensions` folder *(create the folders if they don't exist)*:
+   - **Windows (Current User):**
+     ```
+     C:\Users\<YourUsername>\AppData\Roaming\Adobe\CEP\extensions\LAPSEIT
+     ```
+     *(Tip: press `Win + R`, paste `%APPDATA%\Adobe\CEP\extensions`, press Enter.)*
+   - **Windows (All Users):**
+     ```
+     C:\Program Files (x86)\Common Files\Adobe\CEP\extensions\LAPSEIT
+     ```
+   - **macOS (Current User):**
+     ```
+     ~/Library/Application Support/Adobe/CEP/extensions/LAPSEIT
+     ```
+     *(Tip: in Finder press `Cmd + Shift + G` and paste that path.)*
+   - **macOS (All Users):**
+     ```
+     /Library/Application Support/Adobe/CEP/extensions/LAPSEIT
+     ```
+3. Enable unsigned extensions once (`PlayerDebugMode`):
+   - **Windows (PowerShell):**
+     ```powershell
+     5..12 | ForEach-Object { reg add "HKCU\Software\Adobe\CSXS.$_" /v PlayerDebugMode /t REG_SZ /d 1 /f }
+     ```
+   - **macOS (Terminal):**
+     ```bash
+     for v in 5 6 7 8 9 10 11 12; do defaults write com.adobe.CSXS.$v PlayerDebugMode 1; done
+     ```
+4. **Restart Photoshop** → **Window → Extensions (legacy) → LAPSE!T**.
+
+#### UXP (Photoshop 2021 v22.0+)
+1. Unzip **`LAPSEIT-v1.0.0-beta.1-UXP.zip`** and rename the folder to **`LAPSEIT`**.
+2. Copy the **`LAPSEIT`** folder into Photoshop's **`Plug-ins`** folder:
+   - **Windows:**
+     ```
+     C:\Program Files\Adobe\Adobe Photoshop <Year>\Plug-ins\LAPSEIT
+     ```
+   - **macOS:**
+     ```
+     /Applications/Adobe Photoshop <Year>/Plug-ins/LAPSEIT
+     ```
+3. **Restart Photoshop** → **Plugins → LAPSE!T**.
+   *(If Photoshop doesn't load the unsigned folder directly on your version, use **Option A** with Adobe UXP Developer Tool or package it as a `.ccx`.)*
+
+### Option D · Signed `.zxp` Package (CEP)
 1. Download `ZXPSignCmd` from Adobe's official repo:
    https://github.com/Adobe-CEP/CEP-Resources/tree/master/ZXPSignCMD
 2. Place `ZXPSignCmd.exe` at `scripts/bin/ZXPSignCmd.exe` *(or add it to `PATH`)*.
