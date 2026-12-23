@@ -45,6 +45,69 @@
   --font-display: "Merchant Copy Doublesize", "Merchant Copy Wide", ui-monospace, monospace;
 }
 
+:root[data-theme="dark"] {
+  --desk: #0a0a0a;
+  --paper: #121212;
+  --paper-alt: #1b1b1b;
+  --paper-deep: #242424;
+  --paper-light: #181818;
+  --ink: #f2f2f2;
+  --ink-soft: #b8b8b8;
+  --ink-muted: #8a8a8a;
+  --rule: #2e2e2e;
+  --rule-dark: #454545;
+  --stamp: #d45d2a;
+  --stamp-hover: #c14f1f;
+  --stamp-soft: rgba(212, 93, 42, 0.16);
+  --ok-ink: #f2f2f2;
+}
+
+:root[data-theme="dark"] .select,
+:root[data-theme="dark"] .input,
+:root[data-theme="dark"] .toggle-chip,
+:root[data-theme="dark"] .switch-row,
+:root[data-theme="dark"] .info-row {
+  background: var(--paper-alt);
+}
+
+:root[data-theme="dark"] .btn:hover:not(:disabled) {
+  background: var(--paper-deep);
+}
+
+:root[data-theme="dark"] .btn-primary {
+  background: var(--ink);
+  color: #0a0a0a;
+  border-color: var(--ink);
+}
+
+:root[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  background: var(--stamp);
+  color: #ffffff;
+  border-color: var(--stamp);
+}
+
+:root[data-theme="dark"] .btn-record.recording {
+  background: var(--stamp);
+  color: #ffffff;
+  border-color: var(--stamp);
+}
+
+:root[data-theme="dark"] .seg.active {
+  background: var(--ink);
+  color: #0a0a0a;
+}
+
+:root[data-theme="dark"] .app-shell {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.025) 0px,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px,
+      transparent 20px
+    );
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

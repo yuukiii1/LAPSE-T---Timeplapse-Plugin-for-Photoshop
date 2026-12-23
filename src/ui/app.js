@@ -4,7 +4,7 @@
 
   var APP_META = {
     name: 'LAPSE!T',
-    version: '1.0.0-beta.1',
+    version: '1.0.0-beta.2',
     author: 'Dheeman Shrivastav',
     githubRepo: 'yuukiii1/LAPSE-T---Timeplapse-Plugin-for-Photoshop',
     autoCheckIntervalMs: 12 * 60 * 60 * 1000 // 12 hours
@@ -85,6 +85,7 @@
     btnExportLabel: $('btnExportLabel'),
     capResSelect: $('capResSelect'),
     sortModeSelect: $('sortModeSelect'),
+    chkDarkMode: $('chkDarkMode'),
     chkOrgProject: $('chkOrgProject'),
     btnResetSettings: $('btnResetSettings'),
     capQualRange: $('capQualRange'),
@@ -407,6 +408,11 @@
       if (savedSort) {
         els.sortModeSelect.value = savedSort;
         store.updateSettings({ sortMode: savedSort });
+      }
+      var savedTheme = localStorage.getItem('lapseit_theme');
+      if (savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        els.chkDarkMode.checked = true;
       }
       var savedEp = localStorage.getItem('chronolayer_endplate');
       if (savedEp !== null) {
@@ -1003,6 +1009,16 @@
   els.chkOrgProject.addEventListener('change', function () {
     store.updateSettings({ organizeByProject: this.checked });
     try { localStorage.setItem('chronolayer_org_project', this.checked ? '1' : '0'); } catch (_e) {}
+  });
+
+  els.chkDarkMode.addEventListener('change', function () {
+    var dark = this.checked;
+    if (dark) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    try { localStorage.setItem('lapseit_theme', dark ? 'dark' : 'light'); } catch (_e) {}
   });
 
   els.btnResetSettings.addEventListener('click', function () {

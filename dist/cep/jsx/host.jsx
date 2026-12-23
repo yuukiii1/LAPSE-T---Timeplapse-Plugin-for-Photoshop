@@ -77,76 +77,58 @@ ChronoHost.getActiveDocumentInfo = function () {
 };
 
 /**
- * Exports a lightweight JPEG snapshot of the active document using Save for Web
- * (does NOT modify the document, dirty flag, or history stack).
+ * Exports a lightweight JPEG snapshot of the active document as a COPY directly to disk.
+ * ZERO-FLASH: never duplicates the document, never opens a new tab, never steals focus,
+ * and never modifies the document, dirty flag, or undo history stack.
+ * Resizing to maxDimension is handled silently inside the panel's offscreen canvas.
  */
 ChronoHost.captureSnapshot = function (outputPath, maxDimension, quality) {
-  var savedRuler = null;
   var savedDialogs = null;
-  var dup = null;
   try {
     if (!app.documents || app.documents.length === 0) {
       return '{"ok":false,"error":"No active document"}';
     }
     var srcDoc = app.activeDocument;
     maxDimension = parseInt(maxDimension, 10) || 1280;
-    quality = parseInt(quality, 10) || 78;
+    quality = parseInt(quality, 10) || 82;
 
     savedDialogs = app.displayDialogs;
     app.displayDialogs = DialogModes.NO;
-    savedRuler = app.preferences.rulerUnits;
-    app.preferences.rulerUnits = Units.PIXELS;
 
     var outFile = new File(outputPath);
     if (!outFile.parent.exists) {
       outFile.parent.create();
     }
 
-    // Duplicate flattened in background to avoid touching source history
-    dup = srcDoc.duplicate('__chronolayer_tmp__', true);
-    dup.flatten();
+    var w = 0;
+    var h = 0;
+    try {
+      w = Math.round(srcDoc.width.as('px'));
+      h = Math.round(srcDoc.height.as('px'));
+    } catch (eDim) {}
 
-    var w = dup.width.as('px');
-    var h = dup.height.as('px');
-    var longest = Math.max(w, h);
-    if (longest > maxDimension) {
-      var scale = maxDimension / longest;
-      var nw = Math.max(16, Math.round(w * scale));
-      var nh = Math.max(16, Math.round(h * scale));
-      dup.resizeImage(UnitValue(nw, 'px'), UnitValue(nh, 'px'), null, ResampleMethod.BICUBIC);
-    }
+    // Map 0-100 quality to Photoshop JPEG quality 1-12
+    var jpgQuality = Math.max(4, Math.min(12, Math.round((quality / 100) * 12)));
+    var jpgOpts = new JPEGSaveOptions();
+    jpgOpts.quality = jpgQuality;
+    jpgOpts.embedColorProfile = false;
+    jpgOpts.formatOptions = FormatOptions.STANDARDBASELINE;
+    jpgOpts.matte = MatteType.WHITE;
 
-    var opts = new ExportOptionsSaveForWeb();
-    opts.format = SaveDocumentType.JPEG;
-    opts.quality = Math.max(30, Math.min(100, quality));
-    opts.optimized = true;
-    opts.includeProfile = false;
-    dup.exportDocument(outFile, ExportType.SAVEFORWEB, opts);
+    // asCopy = true: saves a flattened JPEG copy straight to disk with ZERO new tabs or flashing!
+    srcDoc.saveAs(outFile, jpgOpts, true, Extension.LOWERCASE);
 
-    var finalW = Math.round(dup.width.as('px'));
-    var finalH = Math.round(dup.height.as('px'));
-
-    dup.close(SaveOptions.DONOTSAVECHANGES);
-    dup = null;
-
-    if (savedRuler !== null) app.preferences.rulerUnits = savedRuler;
     if (savedDialogs !== null) app.displayDialogs = savedDialogs;
 
     return (
       '{' +
       '"ok":true,' +
       '"path":"' + ChronoHost._jsonEscape(outFile.fsName) + '",' +
-      '"width":' + finalW + ',' +
-      '"height":' + finalH +
+      '"width":' + w + ',' +
+      '"height":' + h +
       '}'
     );
   } catch (err) {
-    if (dup) {
-      try { dup.close(SaveOptions.DONOTSAVECHANGES); } catch (e0) {}
-    }
-    if (savedRuler !== null) {
-      try { app.preferences.rulerUnits = savedRuler; } catch (e1) {}
-    }
     if (savedDialogs !== null) {
       try { app.displayDialogs = savedDialogs; } catch (e2) {}
     }

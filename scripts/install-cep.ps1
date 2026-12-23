@@ -1,13 +1,24 @@
-# ChronoLayer CEP Installer (Windows)
+# LAPSE!T CEP Installer (Windows)
 # Enables PlayerDebugMode for unsigned local CEP extensions and installs dist\cep
 param(
   [switch]$Uninstall
 )
 
 $ErrorActionPreference = 'Stop'
-$ExtId = 'com.chronolayer.timelapse'
-$TargetDir = Join-Path $env:APPDATA "Adobe\CEP\extensions\$ExtId"
+$ExtId = 'LAPSEIT'
+$TargetDir = Join-Path "C:\Program Files\Common Files\Adobe\CEP\extensions" $ExtId
 $SourceDir = Resolve-Path (Join-Path $PSScriptRoot "..\dist\cep")
+
+# Auto-elevate to Administrator (required for C:\Program Files\...)
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+  [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+if (-not $isAdmin) {
+  $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
+  if ($Uninstall) { $argList += '-Uninstall' }
+  Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argList
+  exit 0
+}
 
 if ($Uninstall) {
   if (Test-Path $TargetDir) {
@@ -34,5 +45,5 @@ if (Test-Path $TargetDir) {
 New-Item -ItemType Directory -Path (Split-Path $TargetDir) -Force | Out-Null
 Copy-Item -Recurse -Force $SourceDir $TargetDir
 
-Write-Host "ChronoLayer CEP installed to: $TargetDir"
-Write-Host "Restart Photoshop and open Window > Extensions (legacy) > ChronoLayer Timelapse."
+Write-Host "LAPSE!T CEP installed to: $TargetDir"
+Write-Host "Restart Photoshop and open Window > Extensions (legacy) > LAPSE!T."

@@ -92,7 +92,7 @@
           isUndo: isUndo
         });
       }
-    }, 450);
+    }, 650);
 
     return function unsubscribe() {
       active = false;
@@ -123,17 +123,43 @@
     if (!parsed || !parsed.ok) return parsed || { ok: false, error: 'Capture failed' };
 
     var dataUrl = '';
+    var finalW = parsed.width;
+    var finalH = parsed.height;
     if (this._nodeFs && this._nodeFs.existsSync(parsed.path)) {
       var buf = this._nodeFs.readFileSync(parsed.path);
-      dataUrl = 'data:image/jpeg;base64,' + buf.toString('base64');
+      var rawUrl = 'data:image/jpeg;base64,' + buf.toString('base64');
+
+      // Downscale silently offscreen so Photoshop never has to duplicate/resize/flash
+      try {
+        var img = await CL.frameUtils.loadImage(rawUrl);
+        var dim = CL.frameUtils.fitDimensions(img.width, img.height, maxDim);
+        if (img.width > maxDim || img.height > maxDim) {
+          var canvas = document.createElement('canvas');
+          canvas.width = dim.width;
+          canvas.height = dim.height;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, dim.width, dim.height);
+          dataUrl = canvas.toDataURL('image/jpeg', Math.max(0.45, Math.min(0.95, quality / 100)));
+          finalW = dim.width;
+          finalH = dim.height;
+          // Persist resized JPEG back to temp path so FFmpeg uses the compact file too
+          this._nodeFs.writeFileSync(parsed.path, Buffer.from(CL.frameUtils.dataUrlToUint8(dataUrl)));
+        } else {
+          dataUrl = rawUrl;
+          finalW = img.width;
+          finalH = img.height;
+        }
+      } catch (_eResize) {
+        dataUrl = rawUrl;
+      }
     }
 
     return {
       ok: true,
       dataUrl: dataUrl,
       filePath: parsed.path,
-      width: parsed.width,
-      height: parsed.height,
+      width: finalW,
+      height: finalH,
       hash: CL.frameUtils.computeQuickHash(dataUrl)
     };
   };
